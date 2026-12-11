@@ -19,3 +19,23 @@ test('多门店目录固定独立域名，禁止将会员分类资料冒用到�
  const c=await load();assert.equal(c.target,'crmeb-store');assert.throws(()=>applyCatalog({category_id:91,catalog_target:'crmeb-pro'},c));
  assert.equal(applyCatalog({category_id:91,catalog_target:'crmeb-store'},c).category,'多门店袜子');
 });
+test('多门店优先把官方对外分类还原为三级路径，授权失败时使用公开分类',async()=>{
+ let outapiStatus=200,publicReads=0;
+ const load=createCatalogLoader(async url=>{
+  if(url.endsWith('/api/brand'))return {status:200,data:[]};
+  publicReads++;
+  return {status:200,data:[{id:90,cate_name:'公开分类'}]};
+ },'crmeb-store',null,null,async()=>({status:outapiStatus,data:[
+  {id:3,pid:2,cate_name:'袜子'},{id:2,pid:1,cate_name:'运动'},{id:1,pid:0,cate_name:'服饰'},
+  {id:4,pid:9,cate_name:'父级不可见'}
+ ]}));
+ const catalog=await load();
+ assert.equal(publicReads,0);
+ assert.deepEqual(catalog.categories.map(row=>row.ids),[[1],[1,2],[1,2,3]]);
+ assert.equal(catalog.categories[2].label,'服饰 / 运动 / 袜子');
+ outapiStatus=410003;
+ const fallback=await load(true);
+ assert.equal(publicReads,1);
+ assert.deepEqual(fallback.categories.map(row=>row.id),[90]);
+ assert.equal(fallback.categoryError,'');
+});

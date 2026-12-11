@@ -49,7 +49,7 @@ import {systemVersion} from './system-version.mjs';
 import {productPublications} from './product-publications.mjs';
 import {assertMallCanCreate,changeMallLink,confirmMallProductDeleted} from './product-mall-links.mjs';
 import {createCollectorPackage} from './collector-package.mjs';
-import {fetchCrmebToken} from './crmeb-auth.mjs';
+import {crmebStoreCategoryReader,fetchCrmebToken} from './crmeb-auth.mjs';
 import {teamStore,teamPermission} from './teams.mjs';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {validateCrmebWebhook,testCrmebWebhook} from './crmeb-webhook.mjs';
@@ -192,7 +192,12 @@ function catalogLoader(target,owner,connectionId){
  if(target==='yunzhong')return async()=>{if(c?.mode==='bridge'&&c?.publishingReady)return {...yunzhongCatalog(await createYunzhongBridge(c)('capabilities')),connectionId:row.id};if(c?.mode!=='official'||!c?.publishingReady)throw Error('请先测试并保存该芸众连接');return {...await loadYunzhongCategories(createYunzhongClient(c)),categoryLevel:c.categoryLevel,connectionId:row.id};};
  if(target!=='tigshop'){
   if(!row.legacy&&!c?.url)throw Error('请先保存该商城连接');
-  if(!privateBrandCatalogs.has(key))privateBrandCatalogs.set(key,createCatalogLoader((url)=>remoteJSON(url,{dispatcher:mallDispatcher}),target,c?.appid&&c?.appsecret&&c?.testedAt?crmebBrandReader(target,c):null,c?.url));
+  if(!privateBrandCatalogs.has(key)){
+   const configured=c?.appid&&c?.appsecret;
+   const brands=configured&&c.testedAt?crmebBrandReader(target,c):null;
+   const categories=target==='crmeb-store'&&configured&&(c.authTestedAt||c.testedAt)?crmebStoreCategoryReader(c):null;
+   privateBrandCatalogs.set(key,createCatalogLoader(url=>remoteJSON(url,{dispatcher:mallDispatcher}),target,brands,c?.url,categories));
+  }
   return async(force)=>({...await privateBrandCatalogs.get(key)(force),connectionId:row.id});
  }
  if(!tigshopCatalogs.has(key)){
@@ -201,10 +206,23 @@ function catalogLoader(target,owner,connectionId){
  }
  return async(force)=>({...await tigshopCatalogs.get(key)(force),connectionId:row.id});
 }
-async function validateCatalog(p,owner){
+async function validateCatalog(p,owner,saved=null){
  markPhase('validate_catalog');
  const catalogs=new Map();
- const check=async product=>{const target=product.catalog_target||'crmeb-pro',row=malls.get(owner,product.catalog_connection_id,target);product.catalog_connection_id=row.id;if(product.category_id||product.brand_ids?.length){const key=JSON.stringify([target,row.id]);if(!catalogs.has(key))catalogs.set(key,catalogLoader(target,owner,row.id)());applyCatalog(product,await catalogs.get(key));}return product;};
+ const check=async product=>{
+  const target=product.catalog_target||'crmeb-pro';
+  const row=malls.get(owner,product.catalog_connection_id,target);
+  product.catalog_connection_id=row.id;
+  if(product.category_id||product.brand_ids?.length){
+   const key=JSON.stringify([target,row.id]);
+   if(!catalogs.has(key))catalogs.set(key,catalogLoader(target,owner,row.id)());
+   const prior=saved?.mall_mappings?.find(mapping=>mapping.catalog_connection_id===row.id&&mapping.catalog_target===target)
+    ??(saved&&(saved.catalog_target||'crmeb-pro')===target&&
+     (saved.catalog_connection_id===row.id||(!saved.catalog_connection_id&&row.legacy))?saved:null);
+   applyCatalog(product,await catalogs.get(key),prior?.brand_ids);
+  }
+  return product;
+ };
  if(p.mall_mappings!==undefined){
   await Promise.all(p.mall_mappings.map(mapping=>check(mapping)));
   const active=p.mall_mappings.find(m=>m.catalog_connection_id===p.catalog_connection_id&&m.catalog_target===(p.catalog_target||'crmeb-pro'));
@@ -796,12 +814,12 @@ const handleRequest=async(req,res)=>{
           const active=malls.get(owner,candidate.catalog_connection_id,candidate.catalog_target||'crmeb-pro');candidate.catalog_connection_id=active.id;
           candidate.mall_mappings=p.mall_mappings.filter(m=>m.catalog_connection_id!==active.id).map(m=>({...m}));candidate.mall_mappings.push({catalog_connection_id:active.id,catalog_target:active.system,category_id:candidate.category_id||0,category:candidate.category||'',brand_ids:candidate.brand_ids,tag_ids:candidate.tag_ids,...(active.system==='crmeb-store'?{applicable_type:candidate.applicable_type??0}:{})});
         }
-        const validated=await validateCatalog(candidate,owner);const v=await repairSavedImageUrls(validated,owner,{getStorage:()=>images.get(),upload:uploadLocalImage});if(v.source_url!==p.source_url)throw Error('来源链接不能修改');
+        const validated=await validateCatalog(candidate,owner,p);const v=await repairSavedImageUrls(validated,owner,{getStorage:()=>images.get(),upload:uploadLocalImage});if(v.source_url!==p.source_url)throw Error('来源链接不能修改');
         const result=db.prepare("UPDATE products SET data=?,status='pending_review',revision=revision+1,updated=? WHERE id=? AND owner=? AND revision=?").run(JSON.stringify(v),now(),r.id,owner,b.revision);
         if(!result.changes)return json(res,409,{error:'商品已被更新，请刷新后重试'});
         audit(owner,'product.edit',r.id);return json(res,200,{ok:true,product:decodeProduct(productFor(owner,r.id))});
       }
-      if(match[2]==='approve'&&req.method==='POST'){const b=await body(req);if(b.revision!==r.revision)return json(res,409,{error:'版本已变化，请重新检查'});await validateCatalog(p,owner);assertPublishable(p);const result=db.prepare("UPDATE products SET status='approved',updated=? WHERE id=? AND revision=?").run(now(),r.id,b.revision);if(!result.changes)return json(res,409,{error:'版本已变化，请重新检查'});audit(owner,'product.approve',r.id);return json(res,200,{ok:true,product:decodeProduct(productFor(owner,r.id))});}
+      if(match[2]==='approve'&&req.method==='POST'){const b=await body(req);if(b.revision!==r.revision)return json(res,409,{error:'版本已变化，请重新检查'});await validateCatalog(p,owner,p);assertPublishable(p);const result=db.prepare("UPDATE products SET status='approved',updated=? WHERE id=? AND revision=?").run(now(),r.id,b.revision);if(!result.changes)return json(res,409,{error:'版本已变化，请重新检查'});audit(owner,'product.approve',r.id);return json(res,200,{ok:true,product:decodeProduct(productFor(owner,r.id))});}
       if(match[2]==='publish'&&req.method==='POST') {
         if(demo)return json(res,503,{error:'演示模式不执行商城发布'});
         markPhase('publish_validate');const input=await body(req),current=productFor(owner,r.id);if(current.status!=='approved'||input.revision!==current.revision)throw Error('请先审核当前版本商品');
@@ -812,12 +830,13 @@ const handleRequest=async(req,res)=>{
         assertMallCanCreate(db,owner,r.id,destinationId);
         if(b.import_images!==undefined&&typeof b.import_images!=='boolean')throw Error('图片转存选项无效');
         const imagePlan=b.import_images===true?images.prepare(mallImageOrigin(destination)):null;
-        const publishingProduct=productForMall(decodeProduct(current),destinationId,b.target);assertPublishable(publishingProduct);if(!imagePlan&&['crmeb-pro','crmeb-store'].includes(b.target))assertCrmebImageLengths(publishingProduct);
+        const savedProduct=decodeProduct(current);
+        const publishingProduct=productForMall(savedProduct,destinationId,b.target);assertPublishable(publishingProduct);if(!imagePlan&&['crmeb-pro','crmeb-store'].includes(b.target))assertCrmebImageLengths(publishingProduct);
         if(!connected(b.target,owner,destinationId))throw Object.assign(Error('请先在连接与配置中完成目标商城连接，未发送任务'),{httpStatus:503});
         if(publishingProduct.category_id&&(publishingProduct.catalog_target||'crmeb-pro')!==b.target)throw Error('分类和品牌属于另一商城，请在编辑页选择当前目标商城并重新审核');
         if(b.target==='crmeb-store'&&(!publishingProduct.category_id||publishingProduct.catalog_target!=='crmeb-store'))throw Error('请先选择多门店分类并重新审核');
         if(b.target==='tigshop'){publishingProduct.tigshop_native_attributes=true;publishingProduct.attributes=normalizeProductAttributes(publishingProduct.attributes);assertTigshopAttributes(publishingProduct.attributes);}
-        await validateCatalog(publishingProduct,owner);
+        await validateCatalog(publishingProduct,owner,savedProduct);
         if(['crmeb-pro','crmeb-store'].includes(b.target)){publishingProduct.crmeb_native_specs=true;publishingProduct.attributes=normalizeProductAttributes(publishingProduct.attributes);}
         if(b.target==='crmeb-store')publishingProduct.attributes=storeLease({product:publishingProduct}).product.attributes;
         if(b.target==='yunzhong'){const connection=credentialsFor('yunzhong',owner,destinationId);const catalog=await catalogLoader('yunzhong',owner,destinationId)();const category=catalog.categories.find(c=>c.id===publishingProduct.category_id);publishingProduct.yunzhong={categoryIds:category?.ids,categoryLevel:catalog.categoryLevel,dispatchPrice:connection.dispatchPrice,mode:connection.mode,origin:connection.url||LEGACY_YUNZHONG_ORIGIN};buildYunzhongProduct({product:publishingProduct,marker:'OPS-'+'0'.repeat(32)},{...publishingProduct.yunzhong,compatibility:connection.mode==='bridge'});}

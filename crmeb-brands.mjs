@@ -8,7 +8,7 @@ export function crmebBrandReader(target,credentials,fetcher=fetch){
  const request=async(path,options)=>{
   const stage=path===site.auth?'获取访问 Token':'读取后台品牌';
   try{
-   const r=await fetcher(mallOrigin(credentials?.url||site.base)+path,{...options,redirect:'error',dispatcher:mallDispatcher,signal:AbortSignal.timeout(15000)});
+   const r=await fetcher(mallOrigin(credentials?.url||site.base)+path,{...options,redirect:'error',dispatcher:mallDispatcher,signal:options.signal??AbortSignal.timeout(15000)});
    if(r.status===404)throw Error('商城'+stage+'失败：HTTP 404，请检查对应接口是否存在');
    if(!r.ok)throw Error('商城'+stage+'失败：HTTP '+r.status);
    const text=await r.text();if(text.length>2e6)throw Error('品牌响应过大');
@@ -22,10 +22,11 @@ export function crmebBrandReader(target,credentials,fetcher=fetch){
    return data;
   }catch(e){if(e.message.startsWith('商城')||e.message==='品牌响应过大')throw e;throw Error('商城品牌接口未完成，请检查网络或只读接口配置');}
  };
- return async()=>{
-  const auth=await request(site.auth,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({appid:appid.trim(),appsecret})});
+ return async(signal)=>{
+  const deadline=signal?{signal}:{};
+  const auth=await request(site.auth,{...deadline,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({appid:appid.trim(),appsecret})});
   const token=auth.data?.access_token||auth.data?.token||auth.access_token||auth.token;
   if(typeof token!=='string'||!token||/[\r\n]/.test(token))throw Error('商城未返回有效访问 Token');
-  return request('/outapi/brand/list',{method:'GET',headers:{Authorization:'Bearer '+token,'Authori-zation':'Bearer '+token}});
+  return request('/outapi/brand/list',{...deadline,method:'GET',headers:{Authorization:'Bearer '+token,'Authori-zation':'Bearer '+token}});
  };
 }

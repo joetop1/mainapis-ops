@@ -553,7 +553,9 @@ for(const kind of ['category','brand']){
 function currentMapping(){
  const f=$('#productForm'),old=editingMappings.get(activeMappingId)||{},categoryId=Number(f.elements.category_id.value)||0,brandId=Number(f.elements.brand_id.value)||0;
  const brand=catalog?.brands?.find(x=>x.id===brandId),category=catalog?.categories?.find(x=>x.id===categoryId);
- return {catalog_connection_id:activeMappingId,catalog_target:mallFor(activeMappingId)?.type||old.catalog_target||$('#catalogTarget').value,category_id:categoryId,category:category?.label||(categoryId===old.category_id?old.category:'')||'',brand_ids:brand?.ids||(brandId===old.brand_ids?.at(-1)?old.brand_ids:brandId?[brandId]:[]),tag_ids:f.elements.tag_ids.value.trim()?f.elements.tag_ids.value.trim().split(/[,，\s]+/).map(Number):[],...((mallFor(activeMappingId)?.type||old.catalog_target)==='crmeb-store'?{applicable_type:Number(f.elements.applicable_type.value)}:{})};
+ const existingBrand=brandId===old.brand_ids?.at(-1)?old.brand_ids:null;
+ const brandIds=(catalog?.brandSource==='public'&&existingBrand)||brand?.ids||existingBrand||(brandId?[brandId]:[]);
+ return {catalog_connection_id:activeMappingId,catalog_target:mallFor(activeMappingId)?.type||old.catalog_target||$('#catalogTarget').value,category_id:categoryId,category:category?.label||(categoryId===old.category_id?old.category:'')||'',brand_ids:brandIds,tag_ids:f.elements.tag_ids.value.trim()?f.elements.tag_ids.value.trim().split(/[,，\s]+/).map(Number):[],...((mallFor(activeMappingId)?.type||old.catalog_target)==='crmeb-store'?{applicable_type:Number(f.elements.applicable_type.value)}:{})};
 }
 function rememberMapping(){if(!activeMappingId)return;if($('#categorySelect').disabled||$('#brandSelect').disabled)return;editingMappings.set(activeMappingId,currentMapping());}
 function renderMappingSummary(){

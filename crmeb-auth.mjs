@@ -19,3 +19,21 @@ export async function fetchCrmebToken(target,credentials,fetcher=fetch){
  if(typeof token!=='string'||!token||token.length>10000||/[\u0000-\u0020]/.test(token))throw Error('商城未返回有效访问 Token');
  return token;
 }
+
+export function crmebStoreCategoryReader(credentials,fetcher=fetch){
+ const origin=mallOrigin(credentials?.url||sites['crmeb-store'][0]);
+ return async()=>{
+  const signal=AbortSignal.timeout(10000);
+  const token=await fetchCrmebToken('crmeb-store',credentials,(url,options)=>fetcher(url,{...options,signal}));
+  const bearer='Bearer '+token;
+  const response=await fetcher(origin+'/outapi/category/list',{
+   method:'GET',
+   headers:{Authorization:bearer,'Authori-zation':bearer},
+   redirect:'error',dispatcher:mallDispatcher,signal
+  });
+  if(!response.ok)throw Error('商城对外分类接口读取失败');
+  const body=await response.text();
+  if(body.length>2e6)throw Error('商城分类响应过大');
+  return JSON.parse(body);
+ };
+}
