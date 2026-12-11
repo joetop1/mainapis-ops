@@ -1,0 +1,45 @@
+--- a/app/controller/out/Product.php
++++ b/app/controller/out/Product.php
+@@ -141,6 +141,21 @@
+      */
+     public function productList(Request $request)
+     {
++        // OPS exact task lookup (including unpublished products).
++        $opsCode = $request->get('ops_task_code', '');
++        if ($opsCode !== '') {
++            if (!is_string($opsCode) || !preg_match('/\AOPS-[0-9a-f]{32}\z/', $opsCode)) {
++                return app('json')->fail('无效 OPS 任务编码');
++            }
++            $opsRows = \think\facade\Db::name('store_product')
++                ->where('is_del', 0)
++                ->where('code', '=', $opsCode)
++                ->field('id,code')
++                ->limit(2)->select()->toArray();
++            $opsMatches = count($opsRows) === 1 && $opsRows[0]['code'] === $opsCode ? $opsRows : [];
++            return app('json')->success(['ops_task_code' => $opsCode, 'matches' => $opsMatches]);
++        }
++
+         $where = $request->getMore([
+             ['cate_id', ''],
+             ['store_name', ''],
+@@ -227,6 +242,7 @@
+             ['code', ''],
+             ['is_support_refund', 1],//是否支持退款
+             ['is_presale_product', 0],//预售商品开关
++            ['presale_status', 0],
+             ['presale_time', []],//预售时间
+             ['presale_day', 0],//预售发货日
+             ['is_vip_product', 0],//是否付费会员商品
+@@ -241,6 +257,12 @@
+             ['limit_type', 0],//限购类型
+             ['limit_num', 0]//限购数量
+         ]);
++        if ($request->has('applicable_type')) {
++            $data += $request->postMore([
++                ['applicable_type', 0],
++                ['applicable_store_id', []],
++            ]);
++        }
+         $this->productServices->saveData($id, $data);
+ 
+         return app('json')->success(!$id ? '保存商品信息成功' : '修改商品信息成功');

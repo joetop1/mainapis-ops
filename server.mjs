@@ -36,7 +36,7 @@ import {createShopxoRunner} from './shopxo-direct.mjs';
 import {createShopxoPackage} from './shopxo-package.mjs';
 import {jobPage,jobSummary} from './job-pages.mjs';
 import {mallConnections,MALL_SYSTEMS} from './mall-connections.mjs';
-import {createCrmebRunner} from './crmeb-direct.mjs';
+import {createCrmebRunner,reconcileCrmebCreation} from './crmeb-direct.mjs';
 import {mallOrigin,mallDispatcher,LEGACY_YUNZHONG_ORIGIN} from './mall-address.mjs';
 import {createYunzhongPackage} from './yunzhong-package.mjs';
 import {recoverYunzhongUncreated} from './yunzhong-recovery.mjs';
@@ -395,7 +395,16 @@ const handleRequest=async(req,res)=>{
       }
       const remoteId=String(b.remote_id||'').slice(0,100);if(b.status==='succeeded'&&!remoteId)throw Error('成功回调必须返回商城商品 remote_id');
       if(['succeeded','failed'].includes(job.status)){if(job.status!==b.status||job.remote_id!==remoteId)return json(res,409,{error:'终态结果冲突'});billing.reconcileJob(id);return json(res,200,{ok:true,duplicate:true});}
-      db.prepare('UPDATE jobs SET status=?,message=?,remote_id=?,updated=? WHERE id=?').run(b.status,String(b.message||'').slice(0,500),remoteId,now(),id);audit(job.owner,'job.'+b.status,id);billing.reconcileJob(id);return json(res,200,{ok:true});
+      db.prepare('UPDATE jobs SET status=?,message=?,remote_id=?,updated=? WHERE id=?').run(b.status,String(b.message||'').slice(0,500),remoteId,now(),id);audit(job.owner,'job.'+b.status,id);billing.reconcileJob(id);
+      if(b.status==='awaiting_review'&&!b.verification_nonce&&snapshot?.claimed&&['crmeb-pro','crmeb-store'].includes(job.target)){
+        setImmediate(async()=>{
+          try{
+            const getConnection=j=>credentialsFor(j.target,j.owner,j.mall_connection_id);
+            if(await reconcileCrmebCreation({db,job,getConnection,audit}))billing.reconcileJob(id);
+          }catch(error){logError('crmeb_auto_verification_failed',error);}
+        });
+      }
+      return json(res,200,{ok:true});
     }
     if(path!=='/auth/logout'&&s?.user&&users.blocked(s.user.sub))return json(res,403,{code:'OPS_ACCESS_DISABLED',error:'OPS账号已停用，请联系系统管理员'});
     if(path!=='/auth/logout'&&s?.user&&teams.member(s.user.sub)&&!teams.member(s.user.sub).active)return json(res,403,{code:'OPS_ACCESS_DISABLED',error:'团队成员已停用，请联系管理员'});

@@ -1,4 +1,33 @@
-# CRMEB 多门店 4.2：连接检查
+# CRMEB 多门店对接
+
+## CRMEB 5.0 公测版升级
+
+商城升级会覆盖 `app/controller/out/Product.php`。补丁 [crmeb-multi-5.0.0-beta-20261208-ops.patch](../integrations/crmeb-store/crmeb-multi-5.0.0-beta-20261208-ops.patch) 针对 `CRMEB_MULTI_v4.2.0_to_v5.0.0_BETA(20261208)` 升级包的原始控制器编写。它补齐创建时的预售默认状态和 OPS 提交的门店范围，并让已鉴权的 `/outapi/product/list` 可以按完整 `ops_task_code` 查找唯一未删除商品的 ID。常规商品列表仍走原有逻辑。
+
+在商城根目录检查补丁。将 `patch_file` 改为上传后的补丁绝对路径，使用服务对应的 PHP 8.4 命令做语法检查。
+
+```bash
+cd /www/wwwroot/xlyp.cc || exit 1
+patch_file=/tmp/crmeb-multi-5.0.0-beta-20261208-ops.patch
+target=app/controller/out/Product.php
+patch --dry-run --forward --batch --fuzz=0 -p1 < "$patch_file"
+```
+
+如果检查失败，运行 `patch --dry-run --reverse --batch --fuzz=0 -p1 < "$patch_file"` 检查是否已经完整安装。两次检查都失败时，先对照当前文件中的 `ops_task_code`、`presale_status`、`applicable_type` 和 `applicable_store_id`，解决局部补丁或版本差异后再应用。
+
+正向检查通过后，备份当前文件并应用补丁。
+
+```bash
+mkdir -p -m 700 /www/backup/xlyp-ops &&
+backup_dir=$(mktemp -d /www/backup/xlyp-ops/crmeb-upgrade.XXXXXXXX) &&
+cp -p -- "$target" "$backup_dir/Product.php" &&
+patch --forward --batch --fuzz=0 -p1 < "$patch_file" &&
+/www/server/php/84/bin/php -l "$target"
+```
+
+语法检查通过后，按商城现有部署方式重载 PHP 或 Swoole。检查失败时从 `$backup_dir/Product.php` 恢复。最后在 OPS 发布一件带独立任务编码的下架测试商品，确认自动定位商品 ID、核对详情并显示成功，再到商城仓库核对下架状态、门店范围、规格和图片。对结果待核对的旧任务，先按原任务编码核对商品。
+
+## CRMEB 4.2 连接检查
 
 目标 `https://www.xlyp.cc`，与会员商城 `xlupw.com` 分开配置。用户已确认多门店 POST `/outapi/get_token` 接收 `appid`、`appsecret`，返回 `token`、`exp_time`，之后使用 `Authorization: Bearer token`。
 
