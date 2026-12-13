@@ -55,7 +55,7 @@ let productPage=1,productSize=20,jobPageNumber=1,jobSize=20,jobView={rows:[],pag
 const mallRows=()=>state.malls||state.targets.map(t=>({...t,type:t.id,id:t.connection_id||t.id}));
 const mallFor=(id,type)=>mallRows().find(m=>m.id===id)||mallRows().find(m=>m.type===type&&m.legacy)||mallRows().find(m=>m.type===type);
 const classificationPanel=setupMallClassification({$,api,esc,malls:()=>mallRows(),role:()=>state.team?.role,active:()=>page==='classification'});
-const campaignPanel=setupCampaign({$,esc,products:()=>state.products,explain:bundles=>api('/api/campaign/explain','POST',{bundles}),mallName:(id,target)=>mallFor(id,target)?.name||target});
+const campaignPanel=setupCampaign({$,esc,api,malls:()=>mallRows(),products:()=>state.products,explain:bundles=>api('/api/campaign/explain','POST',{bundles}),mallName:(id,target)=>mallFor(id,target)?.name||target});
 const publicationProgress=publicationActivity();
 let editorSaving=false,publishBusy=false;
 const savingProducts=new Set();

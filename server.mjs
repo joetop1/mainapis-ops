@@ -1,3 +1,4 @@
+import {campaignCatalog} from './campaign-catalog.mjs';
 import {measureState,recentStateJobs} from './state-snapshot.mjs';
 import {logError,observeProcess,observeRequest,markPhase,logEvent} from './diagnostics.mjs';
 import {mallClassification} from './mall-classification.mjs';
@@ -156,6 +157,7 @@ function getTigshopConnection(owner,job){return owner?credentialsFor('tigshop',o
 const yunzhongRunner=createYunzhongRunner({db,getConnection:(owner,job)=>credentialsFor('yunzhong',owner,job?.mall_connection_id),audit:(...args)=>audit(...args)});
 const directRunner=createTigshopRunner({db,getConnection:getTigshopConnection,audit:(...args)=>audit(...args)});
 const crmebRunner=createCrmebRunner({db,getConnection:job=>{const c=credentialsFor(job.target,job.owner,job.mall_connection_id);return {...c,url:c?.url||MALL_SYSTEMS[job.target].origin};},audit:(...args)=>audit(...args)});
+const campaignProducts=campaignCatalog({connection:(owner,id)=>{const mall=malls.get(owner,id);return {system:mall.system,credentials:credentialsFor(mall.system,owner,mall.id)};}});
 const classification=mallClassification({db,connection:(owner,id)=>{const mall=malls.get(owner,id);return {system:mall.system,credentials:credentialsFor(mall.system,owner,mall.id)};},audit:(...args)=>audit(...args)});
 const shopxoRunner=createShopxoRunner({db,getConnection:job=>credentialsFor('shopxo',job.owner,job.mall_connection_id),audit:(...args)=>audit(...args)});
 const targets=[{id:'shopxo',name:'ShopXO',version:'6.9.2',url:'https://xiaolanyoupin.wang'},{id:'yunzhong',name:'芸众商城',version:'2.3.700',url:'https://asns.cc/admin/shop'},{id:'crmeb-pro',name:'CRMEB 会员商城',version:'4.3',url:'https://www.xlupw.com/admin'},{id:'crmeb-store',name:'CRMEB 多门店',version:'4.2',url:'https://www.xlyp.cc/admin'},{id:'tigshop',name:'Tigshop 跨境 Java',version:'5.8.60',url:'https://xiaolango.com/admin'}];
@@ -713,12 +715,17 @@ const handleRequest=async(req,res)=>{
       const config=supplierAI.get();if(!config)throw Error('当前未启用 NewAPI');
       return json(res,200,await optimizeProductTitle({actor,config,input:await body(req,16384)}));
     }
+    if(path==='/api/campaign/products'&&req.method==='GET'){
+      if(demo)throw Error('演示模式不连接真实商城商品');
+      const q=new URL(req.url,origin).searchParams;
+      return json(res,200,await campaignProducts.list(owner,q.get('mall'),Object.fromEntries(q)));
+    }
     if(path==='/api/campaign/explain'&&req.method==='POST'){
       if(demo)throw Error('演示模式不调用 AI');
       quota.assertAccess(owner);
       const config=supplierAI.get();if(!config)throw Error('当前未启用 NewAPI');
       const {bundles}=await body(req,16384);
-      return json(res,200,await explainCampaign({actor,config,bundles,findProduct:id=>decodeProduct(productFor(owner,id))}));
+      return json(res,200,await explainCampaign({actor,config,bundles,findProduct:id=>id.startsWith('mall:')?campaignProducts.find(owner,id):decodeProduct(productFor(owner,id))}));
     }
     if(path==='/api/state' && req.method==='GET'){
       const snapshot=measureState(measure=>{

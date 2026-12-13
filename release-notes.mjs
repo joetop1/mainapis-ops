@@ -1,5 +1,6 @@
 // User-facing release notes. Keep newest first and update alongside package.json.
 export const RELEASE_NOTES=[
+ {version:'0.26.11',title:'活动选品支持商城原有商品',changes:['CRMEB 会员商城和多门店可按名称或 ID 读取商品，与 OPS 商品一起试算。']},
  {version:'0.26.10',title:'恢复 CRMEB 下架商品自动核对',changes:['商城确认创建后，OPS 按完整任务编码查找唯一商品，并读回详情核验。','找不到商品、接口请求失败或详情不符时保留人工核对入口。']},
  {version:'0.26.9',title:'恢复 CRMEB 多门店分类和品牌读取',changes:['已授权连接优先使用官方分类接口，按父级 ID 还原分类路径。','完整品牌接口不可用时显示官方前台品牌，已保存的品牌路径保留。']},
  {version:'0.26.8',title:'发布成功卡片整框着色',changes:['发布成功后商城卡片整框填充流动动效的较深绿色，停止动画并保留成功文字。']},
