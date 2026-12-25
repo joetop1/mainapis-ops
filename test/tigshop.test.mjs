@@ -42,3 +42,45 @@ test('Tigshop 参数错误区分名称、内容和字符集，并定位具体参
   assert.throws(()=>buildTigshopProduct(l,fx,shipping),expected);
  }
 });
+
+function imageLease(imageFor){
+ const l=structuredClone(lease);
+ l.product.tigshop={imageLayout:'group-v1'};
+ l.product.spec_names=['尺寸','形状','颜色'];
+ l.product.skus=[
+  ['1.8','圆形','深紫'],['2.2','圆形','深紫'],['1.8','圆形','粉色'],
+  ['1.8','心形','深紫'],['2.2','心形','粉色']
+ ].map((spec_values,i)=>({spec_values,sku:'sku'+i,price:80+i*8,cost:40+i*8,stock:i+1,image:'https://example.com/'+imageFor(spec_values,i)+'.jpg'}));
+ return l;
+}
+test('椰购优先保持首列，冲突时选单列、最少组合或全部规格，往返逐 SKU 校验',()=>{
+ for(const [picture,names] of [
+  [r=>r[0],['尺寸','形状','颜色']],
+  [r=>r[2],['颜色','尺寸','形状']],
+  [r=>r[1]+r[2],['形状 / 颜色','尺寸']],
+  [(_,i)=>i,['尺寸 / 形状 / 颜色']]
+ ]){
+  const l=imageLease(picture),before=structuredClone(l);
+  const p=buildTigshopProduct(l,fx,shipping);
+  assert.deepEqual(p.attrList.spe.map(g=>g.attrName),names);
+  assert.equal(p.productList.length,5);
+  for(const [i,s] of p.productList.entries()){
+   const entry=p.attrList.spe[0].attrList.find(a=>a.attrValue===s.attrs[0].attrValue);
+   assert.equal(entry.attrPic,l.product.skus[i].image);
+   assert.deepEqual([s.skuSn,s.skuStock,s.skuPrice,s.costPrice],['sku'+i,i+1,(10+i).toFixed(2),5+i]);
+  }
+  const response={code:0,data:{...p,productId:10,productList:p.productList.map(s=>({...s,skuData:s.attrs.map(a=>({name:a.attrName,value:a.attrValue}))})).reverse()}};
+  assert.equal(verifyTigshopProduct(response,l,fx,shipping).status,'succeeded');
+  response.data.attrList.spe[0].attrList[0].attrPic='wrong';
+  assert.equal(verifyTigshopProduct(response,l,fx,shipping).status,'awaiting_review');
+  assert.deepEqual(l,before);
+ }
+});
+test('旧任务沿用旧规则，超长图片分组禁止截断',()=>{
+ const l=imageLease((_,i)=>i);
+ delete l.product.tigshop.imageLayout;
+ assert.throws(()=>buildTigshopProduct(l,fx,shipping),/同一首级/);
+ l.product.tigshop.imageLayout='group-v1';
+ for(const s of l.product.skus)s.spec_values[0]+='x'.repeat(95);
+ assert.throws(()=>buildTigshopProduct(l,fx,shipping),/缩短/);
+});

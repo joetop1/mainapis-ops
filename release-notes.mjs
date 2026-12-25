@@ -1,5 +1,6 @@
 // User-facing release notes. Keep newest first and update alongside package.json.
 export const RELEASE_NOTES=[
+ {version:'0.26.13',title:'椰购规格配图自动适配',changes:['首级图片冲突时优先调整规格顺序，必要时组合部分规格列，保留各 SKU 配图和原商品资料。']},
  {version:'0.26.12',title:'智能整理规格',changes:['预览并拆分混合规格，可改列名、调整顺序并提取共有参数。','仅在点击 AI 辅助识别时发送原规格文字，保留原有 SKU。']},
  {version:'0.26.11',title:'活动选品支持商城原有商品',changes:['CRMEB 会员商城和多门店可按名称或 ID 读取商品，与 OPS 商品一起试算。']},
  {version:'0.26.10',title:'恢复 CRMEB 下架商品自动核对',changes:['商城确认创建后，OPS 按完整任务编码查找唯一商品，并读回详情核验。','找不到商品、接口请求失败或详情不符时保留人工核对入口。']},

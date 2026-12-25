@@ -19,6 +19,32 @@ export function assertTigshopAttributes(attributes){
  }
  if(issues.length)throw Error('Tigshop 商品参数（参数与说明）：'+issues.slice(0,3).join('；')+(issues.length>3?'；另有 '+(issues.length-3)+' 项':''));
 }
+// Keep OPS rows in place. Only project the display columns for Tigshop.
+function tigshopImageLayout(matrix,pictures){
+ const {names,rows}=matrix;
+ // Try a single existing dimension first, then the smallest possible groups.
+ const candidates=[];
+ for(let mask=1;mask<(1<<names.length);mask++){
+  const group=[],rest=[];
+  names.forEach((_,i)=>((mask & (1<<i))?group:rest).push(i));
+  candidates.push({group,rest});
+ }
+ candidates.sort((a,b)=>a.group.length-b.group.length);
+ for(const {group,rest} of candidates){
+  const header=group.map(i=>names[i]).join(' / ');
+  if(header.length>30||rest.some(i=>names[i]===header))continue;
+  const seen=new Map(),projected=[];
+  for(const [index,row] of rows.entries()){
+   const parts=group.map(i=>row[i]),value=parts.join(' / '),key=JSON.stringify(parts);
+   const existing=seen.get(value);
+   if(value.length>100||existing&&(existing.key!==key||existing.pic!==pictures[index]))break;
+   seen.set(value,{key,pic:pictures[index]});
+   projected.push([value,...rest.map(i=>row[i])]);
+  }
+  if(projected.length===rows.length)return {structured:true,names:[header,...rest.map(i=>names[i])],rows:projected};
+ }
+ throw Error('Tigshop 无法为每个首级选项匹配唯一图片，请缩短规格名称或规格值，或统一同组选项配图');
+}
 export function buildTigshopProduct(lease,fx,shipping={}){
  if(!Number.isSafeInteger(shipping.templateId)||shipping.templateId<=0)throw Error("请选择 Tigshop 真实运费模板");
  const p=lease?.product;
@@ -32,7 +58,10 @@ export function buildTigshopProduct(lease,fx,shipping={}){
  if(p.detail_images!==undefined&&(!Array.isArray(p.detail_images)||p.detail_images.length>100))throw Error('详情图数量无效');
  const detailImages=(p.detail_images||[]).map(httpsImage);
  const images=p.images.map(httpsImage),codes=new Set(),specs=new Set();
- const skus=tigshopPrices(p.skus,fx),matrix=specificationMatrix(p);
+ const skus=tigshopPrices(p.skus,fx),source=specificationMatrix(p);
+ // The snapshot pins the conversion so verification uses the same mapping.
+ const matrix=source.structured&&p.tigshop?.imageLayout==='group-v1'
+  ?tigshopImageLayout(source,skus.map(s=>httpsImage(s.image||images[0]))):source;
  const values=matrix.structured?matrix.rows:skus.map(s=>[String(s.spec||'默认').trim()]);
  skus.forEach((s,i)=>{
   const combination=JSON.stringify(values[i]);
