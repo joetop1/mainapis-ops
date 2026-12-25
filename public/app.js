@@ -1,6 +1,7 @@
 import {setupMallClassification} from './mall-classification.js';
 import {replaceProduct,openMergedProduct,publicationActivity,recoverPublicationReceipt,publicationChoiceProgress} from './product-flow.js';
 import {splitSupplierParameters} from './supplier-parameters.js';
+import {setupSmartSpecs} from './smart-specs-dialog.js';
 import {setupCampaign} from './campaign.js';
 import {createCatalogRecents} from './catalog-recents.js';
 import {setupAssetPanel} from './assets.js';
@@ -338,7 +339,7 @@ function readSkuRows(){
 function renderSkuHeader(){
  const columns=['SKU 编码',...(editingSpecNames.length?editingSpecNames:['规格（原文本）']),'成本 ¥','售价 ¥','库存','SKU 图片',''];
  $('#skuHeaderRow').innerHTML=columns.map((name,i)=>'<th>'+esc(name)+(i<columns.length-2?' <span class="required-mark" aria-hidden="true">*</span>':'')+'</th>').join('');
- $('#specDimensionStatus').textContent=editingSpecNames.length?'当前维度：'+editingSpecNames.join(' × ')+'。每行对应一个真实 SKU，按列填写各规格值。':'当前为单列规格。多维度商品请设置颜色、尺码等列；已有合并文字需逐项核对，不自动拆分。';
+ $('#specDimensionStatus').textContent=editingSpecNames.length?'当前维度：'+editingSpecNames.join(' × ')+'。每行对应一个真实 SKU，按列填写各规格值。':'当前为单列规格。多维度商品请设置颜色、尺码等列；合并文字可用「智能整理规格」拆分并预览。';
 }
 function skuRow(s={sku:'',spec:'',cost:0,price:0,stock:0}){
  const tr=document.createElement('tr');tr.dataset.legacySpec=s.spec||'';if(s.source)tr.dataset.source=JSON.stringify(s.source);
@@ -350,6 +351,15 @@ function skuRow(s={sku:'',spec:'',cost:0,price:0,stock:0}){
  const input=document.createElement('input');input.type='url';input.dataset.key='image';input.setAttribute('aria-label','SKU 图片地址');input.placeholder='未设置时使用商品首图';input.value=s.image||'';
  const show=()=>{img.hidden=!input.value;if(input.value.startsWith('https://'))img.src=input.value;else img.removeAttribute('src');};input.oninput=show;show();const local=document.createElement('input');local.type='file';local.accept='image/png,image/jpeg,image/webp,image/gif';local.setAttribute('aria-label','上传本地SKU图片');local.onchange=()=>uploadEditorImages([...local.files],null,tr).finally(()=>{local.value='';});cell.append(img,input,local);tr.insertBefore(cell,tr.lastElementChild);tr.querySelector('[data-remove-sku]').onclick=()=>tr.remove();$('#skuRows').append(tr);
 }
+setupSmartSpecs({$,api,esc,toast,read:()=>({rows:readSkuRows(),names:editingSpecNames,attrs:readProductAttributes()}),
+ busy:()=>editorSaving||editorImageBusy,
+ apply:({spec_names,skus,extra})=>{
+  const originals=[...$('#skuRows').children].map(tr=>['cost','price','stock'].map(key=>tr.querySelector('[data-key="'+key+'"]').value));
+  editingSpecNames=spec_names;$('#specNames').value=spec_names.join(', ');renderSkuHeader();
+  $('#skuRows').replaceChildren();
+  skus.forEach((s,i)=>skuRow({...s,cost:originals[i][0],price:originals[i][1],stock:originals[i][2]}));
+  extra.forEach(attributeRow);scheduleEditorReadiness();
+ }});
 $('#specificationsFile').onchange=async e=>{
  try{
   const file=e.target.files[0];if(!file)return;if(file.size>2*1024*1024)throw Error('文件请小于 2 MB');

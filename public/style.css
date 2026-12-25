@@ -395,3 +395,21 @@ aside nav #onboardingNav{color:#d6efb7;margin-top:10px}
 .publish-choice-status:empty{display:none}.publish-choice .publish-choice-status{font-weight:600;color:inherit;margin-top:10px}
 @keyframes publish-choice-flow{to{transform:translateX(100%)}}
 @media(prefers-reduced-motion:reduce){.publish-choice[data-progress="running"]::before{animation:none;transform:none}.publish-choice[data-publish-choice]{transition:none}}
+
+#specPreview{max-width:1100px;max-height:92dvh}
+#specPreview[open]{display:flex;flex-direction:column}
+#specPreview .spec-body{overflow:auto;padding:12px 24px}
+#specPreview .table-scroll{max-height:46vh;overflow:auto}
+#specPreview thead{position:sticky;top:0;background:#f3f7f2;z-index:1}
+#specPreview th,#specPreview td{padding:8px;min-width:156px}
+#specPreview td:first-child{min-width:195px;white-space:normal;overflow-wrap:anywhere}
+#specPreview small{display:block;color:#627566}
+#specPreview th input{min-width:72px}
+#specPreview .spec-actions,#specPreview footer,#specOptions label{display:flex;align-items:center;gap:8px}
+#specPreview footer{justify-content:flex-end;padding:14px 24px;border-top:1px solid #e5ece1}
+#specOptions{font-size:13px;line-height:1.8;margin:12px 0;overflow-wrap:anywhere}
+#specOptions label{display:inline-flex;margin-left:12px}
+#specOptions input{width:auto;margin:0}
+#specNotice{font-size:14px}
+#specAI{flex-shrink:0}
+@media(max-width:640px){#specPreview{width:96vw}#specPreview .spec-body{padding:8px 12px}#specPreview .dialog-head{padding:12px}}

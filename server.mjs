@@ -1,3 +1,4 @@
+import {splitWithAI} from './smart-specs-ai.mjs';
 import {campaignCatalog} from './campaign-catalog.mjs';
 import {measureState,recentStateJobs} from './state-snapshot.mjs';
 import {logError,observeProcess,observeRequest,markPhase,logEvent} from './diagnostics.mjs';
@@ -314,7 +315,7 @@ const handleRequest=async(req,res)=>{
     if(path==='/api/system-release'&&req.method==='GET')return json(res,200,systemRelease);
     if(path==='/healthz')return json(res,200,{ok:true});
     if(path==='/readyz'){const health=await readiness(db,dataDir);return json(res,health.ok?200:503,{ok:health.ok,reason:health.reason});}
-    if(req.method==='GET' && ['/','/app.js','/catalog-recents.js','/assets.js','/editor-readiness.js','/pricing.js','/sku-images.js','/detail-images.js','/connection-status.js','/collector-version.js','/product-attributes.js','/supplier-parameters.js','/specifications.js','/style.css','/list-view.js','/mall-mappings.js','/merge-products.js','/operations.js','/action-dialogs.js','/dashboard.js','/merge-status.js','/source-url.js','/same-style.js','/product-flow.js','/bulk-settings.js','/campaign.js','/mall-classification.js'].includes(path)) {const file=path==='/'?'index.html':path.slice(1);const data=await readFile(join(root,'public',file));res.writeHead(200,{'Content-Type':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html; charset=utf-8'});return res.end(file==='index.html'?renderSystemBranding(data.toString().replace('<meta name="ops-build" content="">','<meta name="ops-build" content="'+systemRelease.build+'">'),branding.read()):data);}
+    if(req.method==='GET' && ['/','/app.js','/catalog-recents.js','/assets.js','/editor-readiness.js','/pricing.js','/sku-images.js','/detail-images.js','/connection-status.js','/collector-version.js','/product-attributes.js','/supplier-parameters.js','/specifications.js','/smart-specs.js','/smart-specs-dialog.js','/style.css','/list-view.js','/mall-mappings.js','/merge-products.js','/operations.js','/action-dialogs.js','/dashboard.js','/merge-status.js','/source-url.js','/same-style.js','/product-flow.js','/bulk-settings.js','/campaign.js','/mall-classification.js'].includes(path)) {const file=path==='/'?'index.html':path.slice(1);const data=await readFile(join(root,'public',file));res.writeHead(200,{'Content-Type':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html; charset=utf-8'});return res.end(file==='index.html'?renderSystemBranding(data.toString().replace('<meta name="ops-build" content="">','<meta name="ops-build" content="'+systemRelease.build+'">'),branding.read()):data);}
     const nativeNotice=path.match(/^\/api\/notification-relay\/([a-zA-Z0-9-]{8,80})\/(paid|refund)$/);
     if(nativeNotice){
       if(demo||req.method!=='POST')return json(res,403,{errcode:1});
@@ -709,6 +710,12 @@ const handleRequest=async(req,res)=>{
     }
     if(path==='/auth/logout' && req.method==='POST'){expire(res,s.id);return json(res,200,{ok:true});}
     if(path==='/api/jobs'&&req.method==='GET'){const query=new URL(req.url,origin).searchParams;return json(res,200,jobPage(db,owner,query.get('page'),query.get('page_size'),{scope:query.get('task_scope')||'all',actor,mall:query.get('mall')||'',status:query.get('status')||''}));}
+    if(path==='/api/products/split-specs'&&req.method==='POST'){
+      if(demo)throw Error('演示模式不调用 AI');
+      quota.assertAccess(owner);
+      const config=supplierAI.get();if(!config)throw Error('当前未启用 NewAPI，可继续手动整理');
+      return json(res,200,await splitWithAI({actor,config,input:await body(req,32768)}));
+    }
     if(path==='/api/products/optimize-title'&&req.method==='POST'){
       if(demo)throw Error('演示模式不调用 AI');
       quota.assertAccess(owner);
