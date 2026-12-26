@@ -1,5 +1,6 @@
 // User-facing release notes. Keep newest first and update alongside package.json.
 export const RELEASE_NOTES=[
+ {version:'0.26.14',title:'混写直径规格整理',changes:['自动对齐颜色、直径与款式，可确认后补齐毫米单位。','AI 支持同一 SKU 内的属性调序。']},
  {version:'0.26.13',title:'椰购规格配图自动适配',changes:['首级图片冲突时优先调整规格顺序，必要时组合部分规格列，保留各 SKU 配图和原商品资料。']},
  {version:'0.26.12',title:'智能整理规格',changes:['预览并拆分混合规格，可改列名、调整顺序并提取共有参数。','仅在点击 AI 辅助识别时发送原规格文字，保留原有 SKU。']},
  {version:'0.26.11',title:'活动选品支持商城原有商品',changes:['CRMEB 会员商城和多门店可按名称或 ID 读取商品，与 OPS 商品一起试算。']},

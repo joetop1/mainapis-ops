@@ -47,3 +47,30 @@ test('AI 只收到原文，拒绝增补、少行与换行',async()=>{
   assert.deepEqual(JSON.parse(sent),specs);
  }
 });
+
+test('24 行 C 环混写按 SKU 对齐，单位须确认，重复组合拦截',()=>{
+ const rows=['黑色','玫瑰金','银色','金色'].flatMap((color,j)=>[25,28,30,32,35,40].map(d=>({
+  sku:color+d,spec:j<2?'C环φ'+d+'-'+color:color+'C环Φ'+d+'mm',price:d,cost:j,stock:80,image:color+'.jpg'
+ })));
+ const cols=columns(propose(rows,['规格']));
+ assert.deepEqual(cols.map(c=>c.name),['颜色','直径','款式']);
+ assert.equal(cols[1].values[2],'φ30');
+ assert.equal(cols[1].values[14],'φ30mm');
+ const result=organize(rows,cols,[]);
+ assert.deepEqual(result.extra,[{name:'款式',value:'C环'}]);
+ assert.deepEqual(result.skus.map(({spec,spec_values,...rest})=>rest),rows.map(({spec,...rest})=>rest));
+ const partial=propose([...rows,{spec:'另款待确认'}]);
+ assert.deepEqual(partial.rows.at(-1),['','','']);
+ assert.throws(()=>organize([...rows,{}],columns(partial),[]));
+ const duplicate=columns(propose([{spec:'黑色C环φ32mm'},{spec:'C环φ32-黑色'}]));
+ duplicate[1].values[1]='φ32mm';
+ assert.throws(()=>organize([{},{}],duplicate,[]),/重复/);
+});
+test('AI 可按属性调序，不得替换直径或补写单位',async()=>{
+ for(const size of ['φ32','φ35','φ32mm']){
+  const answer=splitWithAI({actor:'diameter'+size,config:{},input:{specs:['C环φ32-黑色','银色C环φ35mm']},
+   fetchImpl:async()=>Response.json({choices:[{message:{content:JSON.stringify({names:['颜色','款式','直径'],rows:[['黑色','C环',size],['银色','C环','φ35mm']]})}}]})});
+  if(size==='φ32')assert.equal((await answer).rows[0][0],'黑色');
+  else await assert.rejects(answer,/第 1 行/);
+ }
+});

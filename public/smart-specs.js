@@ -21,10 +21,29 @@ function split(value){
   });
 }
 const kind=v=>types.find(([,pattern])=>pattern.test(v))?.[0];
+// Do not infer millimetres from the diameter mark alone.
+export const bareDiameter=v=>/^φ\d+(?:\.\d+)?$/.test(v);
+function diameterRow(spec){
+ const raw=spec.normalize('NFKC').replace(/[\s\-－—_、/|｜【】]+/g,'');
+ const m=/^(.*?)(?:[φΦϕØø⌀∅]|直径)(\d+(?:\.\d+)?)(毫米|厘米|mm|cm)?(.*)$/iu.exec(raw);
+ if(!m)return null;
+ const unit=({'毫米':'mm','厘米':'cm'})[m[3]]||m[3]?.toLowerCase()||'';
+ const rest=m[1]+m[4];
+ const colors='(?:玫瑰金色?|香槟金色?|古铜色?|枪灰色?|银色?|金色?|黑色?|白色?|红色?|蓝色?|紫色?|粉色?|绿色?|彩色|透明色?|[深浅][红蓝紫绿灰]色?)';
+ const a=new RegExp('^('+colors+')([A-Za-z]?环)$').exec(rest);
+ const b=new RegExp('^([A-Za-z]?环)('+colors+')$').exec(rest);
+ if(!a&&!b)return null;
+ return [a?a[1]:b[2],'φ'+m[2]+unit,a?a[2]:b[1]];
+}
 export function propose(rows,names=[]){
  if(!rows.length||rows.some(r=>!r.spec?.trim()))throw Error('请先补全每行原规格');
  if(names.length>1&&rows.every(r=>r.spec_values?.length===names.length&&r.spec_values.every(v=>v.trim()&&split(v).length===1))){
   return {names:names.slice(),rows:rows.map(r=>r.spec_values.slice())};
+ }
+ if(names.length<=1){
+  const parsed=rows.map(r=>diameterRow(r.spec)),missing=parsed.filter(v=>!v).length;
+  if(missing<=rows.length/4)return {names:['颜色','直径','款式'],rows:parsed.map(v=>v||['','','']),
+   advice:missing?'有 '+missing+' 行未识别，请对照左侧原文补齐空格。':'已按颜色和直径对齐，请核对原文中的单位和款式。'};
  }
  const tokens=rows.map(r=>r.spec_values?.every(v=>v.trim())?r.spec_values.flatMap(split):split(r.spec));
  const width=tokens[0].length;
